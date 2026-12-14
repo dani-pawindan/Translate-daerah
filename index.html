@@ -1,4 +1,3 @@
-```html
 <!DOCTYPE html>
 <html lang="id" class="light">
 <head>
@@ -80,8 +79,8 @@
 </head>
 <body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 min-h-screen flex flex-col font-sans">
 
-    <!-- Notifikasi Toast (Pengganti alert) -->
-    <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+    <!-- Notifikasi Toast Tunggal (Single-Instance, tidak bertumpuk di layar HP) -->
+    <div id="toastContainer" class="fixed top-4 left-4 right-4 sm:left-auto sm:right-5 sm:max-w-md z-50 pointer-events-none flex justify-center sm:justify-end"></div>
 
     <!-- Header / Navbar -->
     <header class="sticky top-0 z-30 backdrop-blur-md bg-white/80 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
@@ -92,9 +91,16 @@
                     <i class="fa-solid fa-microphone-lines text-lg"></i>
                 </div>
                 <div>
-                    <h1 class="font-display font-bold text-lg sm:text-xl tracking-tight bg-gradient-to-r from-nusantara-600 to-amber-600 dark:from-nusantara-400 dark:to-amber-400 bg-clip-text text-transparent">
-                        NusantaraVoice
-                    </h1>
+                    <div class="flex items-center gap-2">
+                        <h1 class="font-display font-bold text-lg sm:text-xl tracking-tight bg-gradient-to-r from-nusantara-600 to-amber-600 dark:from-nusantara-400 dark:to-amber-400 bg-clip-text text-transparent">
+                            NusantaraVoice
+                        </h1>
+                        <!-- Indikator Status Koneksi -->
+                        <span id="connectionStatusBadge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60">
+                            <span id="connectionStatusDot" class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                            <span id="connectionStatusText">Siap</span>
+                        </span>
+                    </div>
                     <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Penerjemah Suara Bahasa Daerah Real-Time</p>
                 </div>
             </div>
@@ -384,7 +390,7 @@
         // KONFIGURASI & STATE APLIKASI
         // ==========================================
         const apiKey = ""; // Disediakan secara otomatis oleh lingkungan runtime
-        const GEMINI_MODEL = "gemini-3-flash-preview";
+        const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-3-flash-preview"];
         const STORAGE_KEY_HISTORY = "nusantara_voice_history_v1";
         const STORAGE_KEY_THEME = "nusantara_voice_theme";
 
@@ -392,9 +398,12 @@
         let recognition = null;
         let finalTranscriptBuffer = "";
         let translationDebounceTimer = null;
+        let activeAbortController = null;
         let lastTranslatedSource = "";
+        let lastAttemptedSource = "";
         let currentTranslationResult = null;
         let isReversedDirection = false; // false: Daerah -> Indonesia, true: Indonesia -> Daerah
+        let toastDismissTimer = null;
 
         // Audio Visualizer State
         let audioContext = null;
@@ -419,6 +428,22 @@
             "Bahasa Makassar": "Apa kareba? La'bangngi mae ri ballakku ri karama'na."
         };
 
+        // Kamus / Frasa Lokal Cerdas (Fallback jika koneksi offline atau API sedang sibuk)
+        const localFallbackDictionary = [
+            { pattern: /kumaha damang/i, lang: "Bahasa Sunda", polite: "Akrab / Sopan", trans: "Apa kabar? / Bagaimana kabarnya?", pron: "ku-ma-ha da-mang", nuance: "Sapaan hangat khas Sunda untuk menanyakan kabar kesehatan." },
+            { pattern: /abdi bade angkat ka pasar/i, lang: "Bahasa Sunda", polite: "Halus (Lemes)", trans: "Saya mau berangkat ke pasar dulu ya.", pron: "ab-di ba-de ang-kat ka pa-sar", nuance: "Menggunakan kata 'abdi' (saya) dan 'bade' (akan) yang sopan." },
+            { pattern: /punten/i, lang: "Bahasa Sunda", polite: "Sopan", trans: "Permisi / Maaf.", pron: "pun-ten", nuance: "Ungkapan permisi atau minta maaf yang sangat umum di Jawa Barat." },
+            { pattern: /kowe wis mangan durung/i, lang: "Bahasa Jawa (Ngoko)", polite: "Santai / Akrab", trans: "Kamu sudah makan belum?", pron: "ko-we wis ma-ngan du-rung", nuance: "Bentuk kepedulian khas percakapan akrab sehari-hari dalam bahasa Jawa." },
+            { pattern: /piye kabare/i, lang: "Bahasa Jawa (Ngoko)", polite: "Santai / Akrab", trans: "Bagaimana kabarnya?", pron: "pi-ye ka-ba-re", nuance: "Sapaan akrab kepada teman sebaya atau orang yang lebih muda." },
+            { pattern: /nuwun sewu/i, lang: "Bahasa Jawa (Krama)", polite: "Halus / Sopan", trans: "Permisi / Mohon maaf sebelumnya.", pron: "nu-wun se-wu", nuance: "Ungkapan sopan santun sebelum bertanya atau lewat di depan orang lain." },
+            { pattern: /matur nuwun/i, lang: "Bahasa Jawa", polite: "Sopan", trans: "Terima kasih banyak.", pron: "ma-tur nu-wun", nuance: "Ucapan terima kasih standar dalam bahasa Jawa." },
+            { pattern: /rahajeng semeng/i, lang: "Bahasa Bali", polite: "Sopan / Formal", trans: "Selamat pagi.", pron: "ra-ha-jeng se-meng", nuance: "Salam pembuka pagi hari dalam bahasa Bali halus." },
+            { pattern: /horas/i, lang: "Bahasa Batak", polite: "Hangat / Akrab", trans: "Salam sejahtera / Semoga sehat dan selamat.", pron: "ho-ras", nuance: "Salam khas masyarakat Batak yang penuh semangat dan doa kebaikan." },
+            { pattern: /aga kareba/i, lang: "Bahasa Bugis", polite: "Akrab / Sopan", trans: "Apa kabar?", pron: "a-ga ka-re-ba", nuance: "Sapaan khas masyarakat Bugis saat bertemu." },
+            { pattern: /apa kareba/i, lang: "Bahasa Makassar", polite: "Akrab / Sopan", trans: "Apa kabar?", pron: "a-pa ka-re-ba", nuance: "Sapaan khas masyarakat Makassar." },
+            { pattern: /peu haba/i, lang: "Bahasa Aceh", polite: "Akrab / Sopan", trans: "Apa kabar?", pron: "peu ha-ba", nuance: "Sapaan hangat masyarakat Aceh." }
+        ];
+
         // ==========================================
         // INISIALISASI SAAT HALAMAN DIMUAT
         // ==========================================
@@ -427,7 +452,38 @@
             initSpeechRecognition();
             renderHistory();
             drawIdleVisualizer();
+            updateConnectionStatus(navigator.onLine ? "online" : "offline");
+
+            window.addEventListener("online", () => {
+                updateConnectionStatus("online");
+                showToast("Koneksi internet kembali terhubung.", "success");
+            });
+            window.addEventListener("offline", () => {
+                updateConnectionStatus("offline");
+                showToast("Anda sedang offline. Menggunakan mode kamus dasar.", "warning");
+            });
         });
+
+        function updateConnectionStatus(state) {
+            const badge = document.getElementById("connectionStatusBadge");
+            const dot = document.getElementById("connectionStatusDot");
+            const text = document.getElementById("connectionStatusText");
+            if (!badge || !dot || !text) return;
+
+            if (state === "offline") {
+                badge.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-amber-500";
+                text.textContent = "Offline";
+            } else if (state === "busy") {
+                badge.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-nusantara-100 text-nusantara-800 dark:bg-nusantara-950/80 dark:text-nusantara-300 border border-nusantara-200/60 dark:border-nusantara-800/60";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-nusantara-500 animate-ping";
+                text.textContent = "Memproses";
+            } else {
+                badge.className = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60";
+                dot.className = "w-1.5 h-1.5 rounded-full bg-emerald-500";
+                text.textContent = "Siap";
+            }
+        }
 
         // ==========================================
         // MANAJEMEN TEMA (DARK / LIGHT MODE)
@@ -455,17 +511,23 @@
         }
 
         // ==========================================
-        // NOTIFIKASI TOAST (PENGGANTI ALERT)
+        // NOTIFIKASI TOAST TUNGGAL (PENGGANTI ALERT)
         // ==========================================
-        function showToast(message, type = "info") {
+        function showToast(message, type = "info", options = {}) {
             const container = document.getElementById("toastContainer");
+            if (!container) return;
+
+            // Hapus timer & toast sebelumnya agar selalu single-instance (tidak pernah bertumpuk)
+            clearTimeout(toastDismissTimer);
+            container.innerHTML = "";
+
             const toast = document.createElement("div");
             
             const colors = {
-                info: "bg-slate-800 text-white dark:bg-slate-700",
-                success: "bg-emerald-600 text-white",
-                warning: "bg-amber-600 text-white",
-                error: "bg-red-600 text-white"
+                info: "bg-slate-800 text-white dark:bg-slate-800 border border-slate-700",
+                success: "bg-emerald-600 text-white border border-emerald-500",
+                warning: "bg-amber-600 text-white border border-amber-500",
+                error: "bg-red-600 text-white border border-red-500"
             };
             const icons = {
                 info: "fa-circle-info",
@@ -474,18 +536,52 @@
                 error: "fa-circle-exclamation"
             };
 
-            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-sm font-medium transform transition-all duration-300 translate-x-full opacity-0 ${colors[type] || colors.info}`;
-            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+            const retryButtonHTML = options.showRetry
+                ? `<button onclick="retryLastTranslation()" class="ml-2 shrink-0 px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 active:scale-95 text-xs font-bold transition-all">Coba Lagi</button>`
+                : "";
+
+            toast.className = `pointer-events-auto w-full sm:w-auto flex items-center justify-between gap-2.5 px-4 py-3 rounded-2xl shadow-xl text-xs sm:text-sm font-medium transform transition-all duration-200 -translate-y-2 opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <i class="fa-solid ${icons[type] || icons.info} shrink-0 text-base"></i>
+                    <span class="leading-snug">${escapeHTML(message)}</span>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                    ${retryButtonHTML}
+                    <button onclick="dismissToast()" aria-label="Tutup" class="p-1 rounded-lg hover:bg-white/15 text-white/80 hover:text-white transition-colors">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </div>
+            `;
             
             container.appendChild(toast);
             requestAnimationFrame(() => {
-                toast.classList.remove("translate-x-full", "opacity-0");
+                toast.classList.remove("-translate-y-2", "opacity-0");
             });
 
+            const duration = options.showRetry ? 6000 : 3200;
+            toastDismissTimer = setTimeout(() => {
+                dismissToast();
+            }, duration);
+        }
+
+        function dismissToast() {
+            const container = document.getElementById("toastContainer");
+            if (!container || !container.firstChild) return;
+            const toast = container.firstChild;
+            toast.classList.add("-translate-y-2", "opacity-0");
             setTimeout(() => {
-                toast.classList.add("translate-x-full", "opacity-0");
-                setTimeout(() => toast.remove(), 300);
-            }, 3200);
+                if (container.contains(toast)) container.innerHTML = "";
+            }, 200);
+        }
+
+        function retryLastTranslation() {
+            dismissToast();
+            const text = document.getElementById("sourceTextarea").value.trim() || lastAttemptedSource;
+            if (text) {
+                lastTranslatedSource = ""; // Reset cache agar diproses ulang
+                translateWithGemini(text, true);
+            }
         }
 
         // ==========================================
@@ -838,10 +934,10 @@
 
         function scheduleLiveTranslation(text, saveToHistoryAfter = false) {
             clearTimeout(translationDebounceTimer);
-            // Debounce cepat (650ms) agar terasa real-time saat pengguna berbicara atau mengetik
+            // Debounce 700ms agar tidak membanjiri API saat SpeechRecognition mengirim hasil berulang
             translationDebounceTimer = setTimeout(() => {
                 translateWithGemini(text, saveToHistoryAfter);
-            }, 650);
+            }, 700);
         }
 
         function triggerImmediateTranslation() {
@@ -851,6 +947,7 @@
                 showToast("Masukkan atau ucapkan teks terlebih dahulu.", "warning");
                 return;
             }
+            lastTranslatedSource = ""; // Paksa terjemahkan ulang saat tombol diklik manual
             translateWithGemini(text, true);
         }
 
@@ -884,115 +981,187 @@
         // ==========================================
         // INTEGRASI GEMINI API (TERJEMAHAN + NUANSA)
         // ==========================================
-        async function fetchWithRetry(url, options, maxRetries = 3) {
-            let delay = 1000;
-            for (let attempt = 0; attempt <= maxRetries; attempt++) {
-                try {
-                    const response = await fetch(url, options);
-                    if (!response.ok) {
-                        throw new Error(`HTTP error! status: ${response.status}`);
+        function extractJsonObject(rawText) {
+            if (!rawText) return null;
+            // Bersihkan blok markdown ```json ... ``` jika ada
+            const cleaned = rawText.replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
+            try {
+                return JSON.parse(cleaned);
+            } catch (e) {
+                // Ekstrak objek JSON pertama {...} menggunakan regex jika ada teks pengantar
+                const match = cleaned.match(/\{[\s\S]*\}/);
+                if (match) {
+                    try {
+                        return JSON.parse(match[0]);
+                    } catch (innerErr) {
+                        return null;
                     }
-                    return await response.json();
-                } catch (error) {
-                    if (attempt === maxRetries) throw error;
-                    await new Promise(resolve => setTimeout(resolve, delay));
-                    delay *= 2;
+                }
+                return null;
+            }
+        }
+
+        function getLocalFallbackTranslation(sourceText, selectedRegionalLang) {
+            for (const entry of localFallbackDictionary) {
+                if (entry.pattern.test(sourceText)) {
+                    return {
+                        translatedText: entry.trans,
+                        detectedLanguage: entry.lang,
+                        politenessLevel: entry.polite,
+                        pronunciation: entry.pron,
+                        nuanceContext: `${entry.nuance} (Mode Kamus Lokal)`
+                    };
                 }
             }
+            return null;
+        }
+
+        async function callGeminiWithFallbackModels(payload, signal) {
+            let lastError = null;
+
+            for (const model of GEMINI_MODELS) {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(payload),
+                        signal
+                    });
+
+                    if (!response.ok) {
+                        const errBody = await response.text().catch(() => "");
+                        lastError = new Error(`HTTP ${response.status}: ${errBody}`);
+                        // Jika model pertama 404/400/503, coba model cadangan berikutnya
+                        continue;
+                    }
+
+                    const data = await response.json();
+                    const textOutput = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (textOutput) {
+                        return textOutput;
+                    }
+                    lastError = new Error("Respons AI kosong");
+                } catch (err) {
+                    if (err.name === "AbortError") throw err;
+                    lastError = err;
+                }
+            }
+
+            throw lastError || new Error("Gagal menghubungi layanan AI");
         }
 
         async function translateWithGemini(sourceText, saveToHistory = false) {
             if (!sourceText || (sourceText === lastTranslatedSource && !saveToHistory)) return;
+
+            // Batalkan request sebelumnya yang masih berjalan agar tidak menumpuk
+            if (activeAbortController) {
+                activeAbortController.abort();
+            }
+            activeAbortController = new AbortController();
+            const currentSignal = activeAbortController.signal;
+
+            lastAttemptedSource = sourceText;
             lastTranslatedSource = sourceText;
 
             const selectedRegionalLang = document.getElementById("regionalLangSelect").value;
             const loadingBadge = document.getElementById("aiLoadingBadge");
             loadingBadge.classList.remove("hidden");
             loadingBadge.classList.add("flex");
+            updateConnectionStatus("busy");
 
             const directionPrompt = isReversedDirection
                 ? `Terjemahkan teks Bahasa Indonesia berikut ke dalam ${selectedRegionalLang === "Deteksi Otomatis" ? "Bahasa Jawa (Ngoko) yang alami" : selectedRegionalLang}.`
-                : `Terjemahkan teks bahasa daerah berikut ke dalam Bahasa Indonesia yang natural, akurat, dan mudah dipahami. Bahasa sumber yang dipilih pengguna: "${selectedRegionalLang}". Jika bahasa sumber adalah "Deteksi Otomatis" atau pengguna berbicara dalam dialek/bahasa daerah lain, kenali bahasa daerah aslinya secara akurat (perhatikan juga kemungkinan kesalahan ejaan transkripsi suara / speech-to-text bahasa daerah).`;
+                : `Terjemahkan teks bahasa daerah berikut ke dalam Bahasa Indonesia yang natural, akurat, dan mudah dipahami. Bahasa sumber pilihan pengguna: "${selectedRegionalLang}". Jika pilihan adalah "Deteksi Otomatis" atau pengguna memakai dialek lain, kenali bahasa daerah aslinya (perhatikan juga kemungkinan salah eja dari transkripsi suara speech-to-text).`;
 
-            const systemInstruction = `Anda adalah ahli linguistik dan penerjemah profesional berbagai bahasa daerah di Nusantara (Jawa Ngoko/Krama, Sunda, Betawi, Minangkabau, Bali, Batak, Bugis, Banjar, Madura, Aceh, Makassar, dll.) ke Bahasa Indonesia dan sebaliknya.
-Tugas Anda:
-1. Berikan terjemahan yang natural dan tepat makna.
-2. Identifikasi bahasa daerah yang digunakan.
-3. Jelaskan tingkat kesopanan/ragam bahasa (misalnya: Ngoko/kasar akrab, Krama Inggil/sangat halus, Loma/akrab, Basa Kasar/Halus, Santai/Sehari-hari).
-4. Berikan panduan pelafalan (cara baca fonetik sederhana) untuk teks bahasa daerahnya.
-5. Berikan catatan nuansa budaya atau konteks singkat jika ada ungkapan khas.`;
+            const promptText = `Anda adalah ahli linguistik dan penerjemah profesional berbagai bahasa daerah Nusantara (Jawa Ngoko/Krama, Sunda, Betawi, Minangkabau, Bali, Batak, Bugis, Banjar, Madura, Aceh, Makassar, dll.) ke Bahasa Indonesia dan sebaliknya.
+
+${directionPrompt}
+
+Teks: "${sourceText}"
+
+Balas HANYA dengan format objek JSON valid tanpa markdown atau teks lain, dengan struktur persis seperti berikut:
+{
+  "translatedText": "hasil terjemahan natural dan akurat",
+  "detectedLanguage": "nama bahasa daerah yang terdeteksi",
+  "politenessLevel": "tingkat kesopanan atau ragam bahasa (misal: Santai / Akrab, Halus / Sopan, Krama Inggil)",
+  "pronunciation": "panduan cara baca fonetik singkat untuk kata daerahnya",
+  "nuanceContext": "penjelasan singkat nuansa makna atau konteks budaya"
+}`;
 
             const payload = {
                 contents: [
                     {
-                        role: "user",
-                        parts: [{ text: `${directionPrompt}\n\nTeks: "${sourceText}"` }]
+                        parts: [{ text: promptText }]
                     }
-                ],
-                systemInstruction: {
-                    parts: [{ text: systemInstruction }]
-                },
-                generationConfig: {
-                    responseMimeType: "application/json",
-                    responseSchema: {
-                        type: "OBJECT",
-                        properties: {
-                            translatedText: {
-                                type: "STRING",
-                                description: "Hasil terjemahan yang natural dan akurat."
-                            },
-                            detectedLanguage: {
-                                type: "STRING",
-                                description: "Nama bahasa daerah yang terdeteksi atau digunakan (misal: Bahasa Jawa Ngoko, Bahasa Sunda Loma)."
-                            },
-                            politenessLevel: {
-                                type: "STRING",
-                                description: "Tingkat kesopanan atau ragam bahasa (misal: Santai / Akrab, Halus / Sopan, Krama Inggil)."
-                            },
-                            pronunciation: {
-                                type: "STRING",
-                                description: "Panduan cara membaca / pelafalan fonetik singkat untuk kata-kata daerah."
-                            },
-                            nuanceContext: {
-                                type: "STRING",
-                                description: "Penjelasan singkat nuansa makna atau konteks budaya kata tersebut."
-                            }
-                        },
-                        required: ["translatedText", "detectedLanguage", "politenessLevel", "pronunciation", "nuanceContext"]
-                    }
-                }
+                ]
             };
 
             try {
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
-                const result = await fetchWithRetry(apiUrl, {
-                    method: "POST",
-                    headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(payload)
-                });
+                const rawResponseText = await callGeminiWithFallbackModels(payload, currentSignal);
+                const parsed = extractJsonObject(rawResponseText);
 
-                const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-                if (!rawJson) throw new Error("Respons AI kosong");
+                const finalData = parsed && parsed.translatedText
+                    ? {
+                        translatedText: parsed.translatedText,
+                        detectedLanguage: parsed.detectedLanguage || selectedRegionalLang,
+                        politenessLevel: parsed.politenessLevel || "Bahasa Sehari-hari",
+                        pronunciation: parsed.pronunciation || sourceText,
+                        nuanceContext: parsed.nuanceContext || "Terjemahan kontekstual bahasa Nusantara."
+                    }
+                    : {
+                        // Jika AI membalas teks biasa non-JSON, tetap tampilkan hasilnya dengan rapi
+                        translatedText: rawResponseText.replace(/```json|```/gi, "").trim(),
+                        detectedLanguage: selectedRegionalLang,
+                        politenessLevel: "Umum",
+                        pronunciation: sourceText,
+                        nuanceContext: "Diterjemahkan langsung oleh asisten AI."
+                    };
 
-                const parsed = JSON.parse(rawJson);
                 currentTranslationResult = {
                     sourceText,
-                    ...parsed,
+                    ...finalData,
                     isReversed: isReversedDirection,
                     timestamp: new Date().toISOString()
                 };
 
                 renderTranslationResult(currentTranslationResult);
+                updateConnectionStatus("online");
+                dismissToast();
 
                 if (saveToHistory) {
                     saveHistoryItem(currentTranslationResult);
                 }
             } catch (error) {
-                console.error("Gagal menerjemahkan:", error);
-                showToast("Terjadi kendala saat menghubungi AI. Coba lagi sebentar.", "error");
+                if (error.name === "AbortError") {
+                    return; // Request dibatalkan karena ada input suara baru yang lebih mutakhir
+                }
+
+                // Cek apakah ada kecocokan di kamus lokal cerdas sebagai penyelamat
+                const fallbackMatch = !isReversedDirection ? getLocalFallbackTranslation(sourceText, selectedRegionalLang) : null;
+                if (fallbackMatch) {
+                    currentTranslationResult = {
+                        sourceText,
+                        ...fallbackMatch,
+                        isReversed: isReversedDirection,
+                        timestamp: new Date().toISOString()
+                    };
+                    renderTranslationResult(currentTranslationResult);
+                    updateConnectionStatus("offline");
+                    showToast("Koneksi AI terbatas. Menampilkan terjemahan dari kamus lokal.", "warning", { showRetry: true });
+                } else {
+                    lastTranslatedSource = ""; // Izinkan percobaan ulang untuk teks yang sama
+                    updateConnectionStatus(navigator.onLine ? "online" : "offline");
+                    const errorMsg = !navigator.onLine
+                        ? "Perangkat sedang offline. Periksa koneksi internet Anda."
+                        : "Koneksi ke AI terputus sementara. Ketuk Coba Lagi.";
+                    showToast(errorMsg, "error", { showRetry: true });
+                }
             } finally {
-                loadingBadge.classList.add("hidden");
-                loadingBadge.classList.remove("flex");
+                if (activeAbortController && activeAbortController.signal === currentSignal) {
+                    loadingBadge.classList.add("hidden");
+                    loadingBadge.classList.remove("flex");
+                }
             }
         }
 
