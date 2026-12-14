@@ -1,0 +1,1208 @@
+```html
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NusantaraVoice - Penerjemah Suara Bahasa Daerah Real-Time</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome untuk Ikon -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        display: ['Plus Jakarta Sans', 'sans-serif'],
+                    },
+                    colors: {
+                        nusantara: {
+                            50: '#fef6ee',
+                            100: '#fdebd7',
+                            200: '#fad3ae',
+                            300: '#f6b37a',
+                            400: '#f18944',
+                            500: '#ed691f',
+                            600: '#de4f15',
+                            700: '#b83a13',
+                            800: '#932f17',
+                            900: '#772916',
+                        }
+                    },
+                    animation: {
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                        'wave': 'wave 1.2s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        wave: {
+                            '0%, 100%': { transform: 'scaleY(0.3)' },
+                            '50%': { transform: 'scaleY(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Kustomisasi scrollbar halus */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.4);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.7);
+        }
+        
+        /* Efek gelombang mikrofon */
+        .mic-ripple {
+            box-shadow: 0 0 0 0 rgba(237, 105, 31, 0.7);
+            animation: ripple 1.5s infinite cubic-bezier(0.66, 0, 0, 1);
+        }
+        @keyframes ripple {
+            to {
+                box-shadow: 0 0 0 24px rgba(237, 105, 31, 0);
+            }
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-300 min-h-screen flex flex-col font-sans">
+
+    <!-- Notifikasi Toast (Pengganti alert) -->
+    <div id="toastContainer" class="fixed top-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Header / Navbar -->
+    <header class="sticky top-0 z-30 backdrop-blur-md bg-white/80 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+            <!-- Brand -->
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-nusantara-500 to-amber-600 flex items-center justify-center text-white shadow-lg shadow-nusantara-500/20">
+                    <i class="fa-solid fa-microphone-lines text-lg"></i>
+                </div>
+                <div>
+                    <h1 class="font-display font-bold text-lg sm:text-xl tracking-tight bg-gradient-to-r from-nusantara-600 to-amber-600 dark:from-nusantara-400 dark:to-amber-400 bg-clip-text text-transparent">
+                        NusantaraVoice
+                    </h1>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:block">Penerjemah Suara Bahasa Daerah Real-Time</p>
+                </div>
+            </div>
+
+            <!-- Kontrol Kanan: Mode Percakapan & Dark Mode -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Toggle Mode Percakapan Dua Arah -->
+                <button id="toggleDirectionBtn" onclick="toggleTranslationDirection()" title="Tukar Arah Terjemahan (Mode Percakapan)"
+                    class="flex items-center gap-2 px-3 py-2 rounded-xl text-xs sm:text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-all border border-slate-200 dark:border-slate-700">
+                    <i class="fa-solid fa-right-left text-nusantara-500"></i>
+                    <span id="directionBadge" class="hidden md:inline">Daerah → Indonesia</span>
+                </button>
+
+                <!-- Tombol Riwayat Mobile -->
+                <button onclick="toggleHistoryDrawer()" title="Riwayat Terjemahan"
+                    class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors relative">
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    <span id="historyCountBadge" class="hidden absolute -top-1 -right-1 w-4 h-4 rounded-full bg-nusantara-500 text-white text-[10px] font-bold flex items-center justify-center">0</span>
+                </button>
+
+                <!-- Dark/Light Mode Toggle -->
+                <button id="themeToggle" onclick="toggleTheme()" title="Ubah Tema Gelap/Terang"
+                    class="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 transition-colors">
+                    <i id="themeIcon" class="fa-solid fa-moon"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Konten Utama -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+        
+        <!-- Bar Pemilihan Bahasa -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-col md:flex-row items-center justify-between gap-4">
+            <!-- Bahasa Sumber -->
+            <div class="w-full md:w-5/12 flex flex-col gap-1.5">
+                <label id="sourceLangLabel" for="regionalLangSelect" class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+                    <i class="fa-solid fa-earth-asia text-nusantara-500"></i> Bahasa Daerah Sumber
+                </label>
+                <div class="relative" id="regionalSelectWrapper">
+                    <select id="regionalLangSelect" onchange="handleLanguageChange()"
+                        class="w-full appearance-none bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 pr-10 text-sm sm:text-base font-medium text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-nusantara-500 transition-all cursor-pointer">
+                        <option value="Deteksi Otomatis">✨ Deteksi Otomatis (Auto-Detect)</option>
+                        <option value="Bahasa Jawa (Ngoko)" selected>Bahasa Jawa (Ngoko - Sehari-hari)</option>
+                        <option value="Bahasa Jawa (Krama Inggil / Halus)">Bahasa Jawa (Krama - Halus)</option>
+                        <option value="Bahasa Sunda">Bahasa Sunda</option>
+                        <option value="Bahasa Betawi">Bahasa Betawi</option>
+                        <option value="Bahasa Minangkabau">Bahasa Minangkabau</option>
+                        <option value="Bahasa Bali">Bahasa Bali</option>
+                        <option value="Bahasa Batak (Toba/Karo/Mandailing)">Bahasa Batak</option>
+                        <option value="Bahasa Bugis">Bahasa Bugis</option>
+                        <option value="Bahasa Banjar">Bahasa Banjar</option>
+                        <option value="Bahasa Madura">Bahasa Madura</option>
+                        <option value="Bahasa Aceh">Bahasa Aceh</option>
+                        <option value="Bahasa Makassar">Bahasa Makassar</option>
+                    </select>
+                    <div class="pointer-events-none absolute inset-y-0 right-0 flex items-center px-3.5 text-slate-400">
+                        <i class="fa-solid fa-chevron-down text-xs"></i>
+                    </div>
+                </div>
+                <!-- Tampilan statis jika mode dibalik (Indonesia -> Daerah) -->
+                <div id="indoSourceBadge" class="hidden w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl px-4 py-3 text-sm sm:text-base font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-500"></span> Bahasa Indonesia
+                </div>
+            </div>
+
+            <!-- Tombol Tukar Arah Tengah -->
+            <div class="flex items-center justify-center">
+                <button onclick="toggleTranslationDirection()" title="Tukar Arah Percakapan"
+                    class="w-11 h-11 rounded-full bg-nusantara-50 hover:bg-nusantara-100 dark:bg-nusantara-950/50 dark:hover:bg-nusantara-900/60 text-nusantara-600 dark:text-nusantara-400 border border-nusantara-200 dark:border-nusantara-800/60 flex items-center justify-center transition-transform active:scale-90 shadow-sm">
+                    <i class="fa-solid fa-arrow-right-arrow-left"></i>
+                </button>
+            </div>
+
+            <!-- Bahasa Target -->
+            <div class="w-full md:w-5/12 flex flex-col gap-1.5">
+                <label id="targetLangLabel" class="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 flex items-center gap-1.5">
+                    <i class="fa-solid fa-language text-emerald-500"></i> Bahasa Tujuan
+                </label>
+                <!-- Default Target: Bahasa Indonesia -->
+                <div id="indoTargetBadge" class="w-full bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50 rounded-xl px-4 py-3 text-sm sm:text-base font-semibold text-emerald-800 dark:text-emerald-300 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <span class="flex h-3 w-4 rounded-sm overflow-hidden shadow-xs border border-slate-300/50 flex-col">
+                            <span class="bg-red-600 h-1/2 w-full"></span>
+                            <span class="bg-white h-1/2 w-full"></span>
+                        </span>
+                        <span>Bahasa Indonesia</span>
+                    </div>
+                    <span class="text-xs font-normal px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300">Utama</span>
+                </div>
+                <!-- Target jika dibalik: Bahasa Daerah -->
+                <div id="regionalTargetContainer" class="hidden"></div>
+            </div>
+        </section>
+
+        <!-- Panel Utama: Dua Kolom Terpisah (Transkrip Suara vs Terjemahan) -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1">
+            
+            <!-- PANEL KIRI: Input Suara & Transkrip Asli -->
+            <div class="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between min-h-[320px] sm:min-h-[380px] relative overflow-hidden">
+                <!-- Header Panel -->
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span id="recordingIndicatorDot" class="w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700 transition-colors"></span>
+                            <h2 id="leftPanelTitle" class="font-display font-bold text-base sm:text-lg text-slate-800 dark:text-slate-100">
+                                Transkrip Bahasa Daerah
+                            </h2>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <!-- Contoh Kalimat Cepat -->
+                            <button onclick="insertSampleText()" title="Coba Contoh Kalimat"
+                                class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-medium transition-colors">
+                                <i class="fa-solid fa-wand-magic-sparkles mr-1 text-nusantara-500"></i>Contoh
+                            </button>
+                            <!-- Tombol Bersihkan -->
+                            <button onclick="clearAllText()" title="Hapus Teks"
+                                class="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors">
+                                <i class="fa-solid fa-trash-can text-sm"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Area Textarea Transkripsi (Bisa diedit manual & Live STT) -->
+                    <div class="relative">
+                        <textarea id="sourceTextarea" rows="5"
+                            placeholder="Tekan tombol mikrofon di bawah lalu mulai berbicara bahasa daerah... Atau ketik/edit teks di sini secara manual."
+                            oninput="handleManualTextInput()"
+                            class="w-full bg-transparent resize-none border-0 focus:ring-0 focus:outline-none text-lg sm:text-2xl font-medium text-slate-800 dark:text-slate-100 placeholder-slate-300 dark:placeholder-slate-700 leading-relaxed"></textarea>
+                        
+                        <!-- Teks Sementara (Interim Speech Recognition) -->
+                        <p id="interimTranscript" class="text-base sm:text-lg italic text-nusantara-500/80 dark:text-nusantara-400/80 min-h-[28px] mt-1 transition-all"></p>
+                    </div>
+                </div>
+
+                <!-- Footer Panel Kiri: Kontrol Mikrofon & Audio Visualizer -->
+                <div class="pt-4 border-t border-slate-100 dark:border-slate-800/80 flex flex-col items-center gap-3">
+                    
+                    <!-- Audio Visualizer Canvas / Bars -->
+                    <div id="visualizerContainer" class="h-10 w-full max-w-xs flex items-center justify-center gap-1 opacity-40 transition-opacity duration-300">
+                        <canvas id="audioVisualizer" class="w-full h-full rounded-lg"></canvas>
+                    </div>
+
+                    <!-- Tombol Mikrofon Interaktif & Tombol Terjemahkan Manual -->
+                    <div class="flex items-center justify-center gap-4 w-full">
+                        <button id="micButton" onclick="toggleRecording()"
+                            class="group relative w-16 h-16 rounded-full bg-gradient-to-tr from-nusantara-600 to-amber-500 hover:from-nusantara-500 hover:to-amber-400 text-white shadow-xl shadow-nusantara-500/30 flex items-center justify-center transition-all transform active:scale-95 focus:outline-none">
+                            <i id="micIcon" class="fa-solid fa-microphone text-2xl transition-transform group-hover:scale-110"></i>
+                        </button>
+
+                        <button id="manualTranslateBtn" onclick="triggerImmediateTranslation()"
+                            class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold flex items-center gap-2 transition-all">
+                            <i class="fa-solid fa-paper-plane text-nusantara-500"></i>
+                            <span>Terjemahkan</span>
+                        </button>
+                    </div>
+
+                    <p id="micStatusText" class="text-xs font-medium text-slate-400 dark:text-slate-500 text-center">
+                        Klik mikrofon untuk mulai merekam suara langsung
+                    </p>
+                </div>
+            </div>
+
+            <!-- PANEL KANAN: Hasil Terjemahan Live Bahasa Indonesia & Nuansa AI -->
+            <div class="bg-gradient-to-br from-white to-slate-50/80 dark:from-slate-900 dark:to-slate-900/60 rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between min-h-[320px] sm:min-h-[380px] relative">
+                
+                <!-- Header Panel Kanan -->
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <h2 id="rightPanelTitle" class="font-display font-bold text-base sm:text-lg text-slate-800 dark:text-slate-100">
+                                Terjemahan Bahasa Indonesia
+                            </h2>
+                        </div>
+
+                        <!-- Indikator Loading AI -->
+                        <div id="aiLoadingBadge" class="hidden items-center gap-2 px-3 py-1 rounded-full bg-nusantara-50 dark:bg-nusantara-950/60 text-nusantara-600 dark:text-nusantara-400 text-xs font-semibold">
+                            <i class="fa-solid fa-circle-notch fa-spin"></i>
+                            <span>Menerjemahkan...</span>
+                        </div>
+                    </div>
+
+                    <!-- Hasil Teks Terjemahan -->
+                    <div id="translationOutputContainer" class="min-h-[120px] flex flex-col justify-start">
+                        <p id="translatedText" class="text-xl sm:text-2xl font-semibold text-slate-900 dark:text-white leading-relaxed select-all">
+                            <span class="text-slate-300 dark:text-slate-700 font-normal text-lg sm:text-xl">Hasil terjemahan Bahasa Indonesia akan muncul langsung di sini...</span>
+                        </p>
+                    </div>
+
+                    <!-- Kartu Analisis AI: Bahasa Terdeteksi, Nuansa Kesopanan, & Pelafalan -->
+                    <div id="aiInsightCard" class="hidden mt-5 p-4 rounded-2xl bg-amber-50/70 dark:bg-slate-800/80 border border-amber-200/60 dark:border-slate-700/80 space-y-2.5 transition-all">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span id="detectedLangBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-nusantara-100 text-nusantara-800 dark:bg-nusantara-900/60 dark:text-nusantara-300">
+                                <i class="fa-solid fa-compass"></i> <span id="detectedLangText">-</span>
+                            </span>
+                            <span id="politenessBadge" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300">
+                                <i class="fa-solid fa-feather"></i> <span id="politenessText">-</span>
+                            </span>
+                        </div>
+
+                        <div id="pronunciationRow" class="text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2">
+                            <i class="fa-solid fa-volume-low text-nusantara-500 mt-0.5"></i>
+                            <div>
+                                <span class="font-semibold">Pelafalan / Baca:</span>
+                                <span id="pronunciationText" class="italic ml-1">-</span>
+                            </div>
+                        </div>
+
+                        <div id="nuanceRow" class="text-xs text-slate-600 dark:text-slate-300 flex items-start gap-2">
+                            <i class="fa-solid fa-lightbulb text-amber-500 mt-0.5"></i>
+                            <div>
+                                <span class="font-semibold">Konteks & Nuansa:</span>
+                                <span id="nuanceText" class="ml-1">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Footer Panel Kanan: Tombol TTS (Speaker) & Salin (Copy) -->
+                <div class="pt-4 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <!-- Tombol Speaker TTS -->
+                        <button id="ttsButton" onclick="speakTranslation()" disabled
+                            class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-200 dark:disabled:bg-slate-800 disabled:text-slate-400 text-white font-semibold text-xs sm:text-sm shadow-sm transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed">
+                            <i id="ttsIcon" class="fa-solid fa-volume-high"></i>
+                            <span>Dengarkan</span>
+                        </button>
+
+                        <!-- Tombol Salin -->
+                        <button id="copyButton" onclick="copyTranslation()" disabled
+                            class="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 disabled:opacity-50 text-slate-700 dark:text-slate-200 font-semibold text-xs sm:text-sm transition-all active:scale-95 cursor-pointer disabled:cursor-not-allowed">
+                            <i class="fa-regular fa-copy"></i>
+                            <span>Salin</span>
+                        </button>
+                    </div>
+
+                    <span class="text-[11px] text-slate-400 dark:text-slate-500 hidden sm:inline">
+                        Didukung oleh Gemini AI
+                    </span>
+                </div>
+            </div>
+        </section>
+
+        <!-- Bagian Riwayat Terjemahan Terbaru (Tampil langsung di bawah pada layar besar, atau via drawer) -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-sm border border-slate-200/80 dark:border-slate-800">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-clock-rotate-left text-nusantara-500"></i>
+                    <h3 class="font-display font-bold text-base text-slate-800 dark:text-slate-100">Riwayat Terjemahan Terbaru</h3>
+                </div>
+                <button id="clearHistoryBtn" onclick="clearAllHistory()" class="hidden text-xs font-medium text-red-500 hover:text-red-600 hover:underline">
+                    Hapus Semua Riwayat
+                </button>
+            </div>
+
+            <div id="historyList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                <!-- Item riwayat akan dirender di sini -->
+            </div>
+            <div id="emptyHistoryState" class="text-center py-6 text-sm text-slate-400 dark:text-slate-500">
+                Belum ada riwayat terjemahan. Mulai berbicara atau ketik kalimat untuk menerjemahkan!
+            </div>
+        </section>
+    </main>
+
+    <!-- Drawer Riwayat Slide-over (Untuk akses cepat dari navbar) -->
+    <div id="historyDrawerOverlay" onclick="toggleHistoryDrawer()" class="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-40 hidden transition-opacity"></div>
+    <aside id="historyDrawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white dark:bg-slate-900 shadow-2xl z-50 transform translate-x-full transition-transform duration-300 flex flex-col border-l border-slate-200 dark:border-slate-800">
+        <div class="p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+            <h3 class="font-display font-bold text-lg flex items-center gap-2">
+                <i class="fa-solid fa-clock-rotate-left text-nusantara-500"></i> Riwayat Tersimpan
+            </h3>
+            <button onclick="toggleHistoryDrawer()" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+                <i class="fa-solid fa-xmark text-lg"></i>
+            </button>
+        </div>
+        <div id="drawerHistoryList" class="flex-1 overflow-y-auto p-4 space-y-3"></div>
+        <div class="p-4 border-t border-slate-200 dark:border-slate-800">
+            <button onclick="clearAllHistory()" class="w-full py-2.5 rounded-xl bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-900/50 text-red-600 dark:text-red-400 text-sm font-semibold transition-colors">
+                Bersihkan Semua Riwayat
+            </button>
+        </div>
+    </aside>
+
+    <script>
+        // ==========================================
+        // KONFIGURASI & STATE APLIKASI
+        // ==========================================
+        const apiKey = ""; // Disediakan secara otomatis oleh lingkungan runtime
+        const GEMINI_MODEL = "gemini-3-flash-preview";
+        const STORAGE_KEY_HISTORY = "nusantara_voice_history_v1";
+        const STORAGE_KEY_THEME = "nusantara_voice_theme";
+
+        let isRecording = false;
+        let recognition = null;
+        let finalTranscriptBuffer = "";
+        let translationDebounceTimer = null;
+        let lastTranslatedSource = "";
+        let currentTranslationResult = null;
+        let isReversedDirection = false; // false: Daerah -> Indonesia, true: Indonesia -> Daerah
+
+        // Audio Visualizer State
+        let audioContext = null;
+        let analyser = null;
+        let microphoneStream = null;
+        let visualizerAnimationId = null;
+
+        // Contoh kalimat bahasa daerah untuk uji cepat
+        const samplePhrases = {
+            "Deteksi Otomatis": "Kumaha damang? Abdi bade angkat ka pasar heula nya.",
+            "Bahasa Jawa (Ngoko)": "Kowe wis mangan durung? Ayo melu aku nang warung ngarep.",
+            "Bahasa Jawa (Krama Inggil / Halus)": "Nuwun sewu, badhe ndherek tanglet, dalemipun Pak Lurah sebelah pundi nggih?",
+            "Bahasa Sunda": "Punten, dupi jalan ka stasiun ti dieu palih mana nya?",
+            "Bahasa Betawi": "Eh lu mau ke mane buru-buru amat? Mampir ngopi dulu ngapa!",
+            "Bahasa Minangkabau": "Kama ang ka pai pagi-pagi ko? Jan lupo bali randang untuak makan siang.",
+            "Bahasa Bali": "Rahajeng semeng, napi gatra? Tiang jagi lunga ka peken dumun.",
+            "Bahasa Batak (Toba/Karo/Mandailing)": "Horas bah! Tudia ho lao naung leleng dang pajumpang hita?",
+            "Bahasa Bugis": "Aga kareba? Madeceng-deceng mua ki' pole ri kampong e?",
+            "Bahasa Banjar": "Handak ka mana pian baisukan ini? Lawas kada tatamu.",
+            "Bahasa Madura": "Saponapa kabharra sampeyan? Engko' terro entara ka pasar.",
+            "Bahasa Aceh": "Peu haba rakan? Jak tajak jep kupi di keude siat.",
+            "Bahasa Makassar": "Apa kareba? La'bangngi mae ri ballakku ri karama'na."
+        };
+
+        // ==========================================
+        // INISIALISASI SAAT HALAMAN DIMUAT
+        // ==========================================
+        window.addEventListener("DOMContentLoaded", () => {
+            initTheme();
+            initSpeechRecognition();
+            renderHistory();
+            drawIdleVisualizer();
+        });
+
+        // ==========================================
+        // MANAJEMEN TEMA (DARK / LIGHT MODE)
+        // ==========================================
+        function initTheme() {
+            const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
+            const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+            if (savedTheme === "dark" || (!savedTheme && prefersDark)) {
+                document.documentElement.classList.add("dark");
+                document.getElementById("themeIcon").className = "fa-solid fa-sun text-amber-400";
+            } else {
+                document.documentElement.classList.remove("dark");
+                document.getElementById("themeIcon").className = "fa-solid fa-moon";
+            }
+        }
+
+        function toggleTheme() {
+            const html = document.documentElement;
+            const isDark = html.classList.toggle("dark");
+            localStorage.setItem(STORAGE_KEY_THEME, isDark ? "dark" : "light");
+            document.getElementById("themeIcon").className = isDark
+                ? "fa-solid fa-sun text-amber-400"
+                : "fa-solid fa-moon";
+            if (!isRecording) drawIdleVisualizer();
+        }
+
+        // ==========================================
+        // NOTIFIKASI TOAST (PENGGANTI ALERT)
+        // ==========================================
+        function showToast(message, type = "info") {
+            const container = document.getElementById("toastContainer");
+            const toast = document.createElement("div");
+            
+            const colors = {
+                info: "bg-slate-800 text-white dark:bg-slate-700",
+                success: "bg-emerald-600 text-white",
+                warning: "bg-amber-600 text-white",
+                error: "bg-red-600 text-white"
+            };
+            const icons = {
+                info: "fa-circle-info",
+                success: "fa-circle-check",
+                warning: "fa-triangle-exclamation",
+                error: "fa-circle-exclamation"
+            };
+
+            toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-sm font-medium transform transition-all duration-300 translate-x-full opacity-0 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info}"></i><span>${message}</span>`;
+            
+            container.appendChild(toast);
+            requestAnimationFrame(() => {
+                toast.classList.remove("translate-x-full", "opacity-0");
+            });
+
+            setTimeout(() => {
+                toast.classList.add("translate-x-full", "opacity-0");
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        // ==========================================
+        // MODE PERCAKAPAN DUA ARAH (TUKAR BAHASA)
+        // ==========================================
+        function toggleTranslationDirection() {
+            isReversedDirection = !isReversedDirection;
+
+            const sourceLangLabel = document.getElementById("sourceLangLabel");
+            const targetLangLabel = document.getElementById("targetLangLabel");
+            const regionalSelectWrapper = document.getElementById("regionalSelectWrapper");
+            const indoSourceBadge = document.getElementById("indoSourceBadge");
+            const indoTargetBadge = document.getElementById("indoTargetBadge");
+            const regionalTargetContainer = document.getElementById("regionalTargetContainer");
+            const leftPanelTitle = document.getElementById("leftPanelTitle");
+            const rightPanelTitle = document.getElementById("rightPanelTitle");
+            const directionBadge = document.getElementById("directionBadge");
+            const sourceTextarea = document.getElementById("sourceTextarea");
+
+            if (isReversedDirection) {
+                // Indonesia -> Bahasa Daerah
+                directionBadge.textContent = "Indonesia → Daerah";
+                sourceLangLabel.innerHTML = `<i class="fa-solid fa-language text-red-500"></i> Bahasa Sumber`;
+                targetLangLabel.innerHTML = `<i class="fa-solid fa-earth-asia text-nusantara-500"></i> Bahasa Daerah Tujuan`;
+                
+                indoSourceBadge.classList.remove("hidden");
+                indoTargetBadge.classList.add("hidden");
+                regionalTargetContainer.classList.remove("hidden");
+                regionalTargetContainer.appendChild(regionalSelectWrapper);
+
+                leftPanelTitle.textContent = "Transkrip Bahasa Indonesia";
+                rightPanelTitle.textContent = "Terjemahan Bahasa Daerah";
+                sourceTextarea.placeholder = "Mulai berbicara Bahasa Indonesia atau ketik di sini untuk diterjemahkan ke bahasa daerah...";
+            } else {
+                // Bahasa Daerah -> Indonesia
+                directionBadge.textContent = "Daerah → Indonesia";
+                sourceLangLabel.innerHTML = `<i class="fa-solid fa-earth-asia text-nusantara-500"></i> Bahasa Daerah Sumber`;
+                targetLangLabel.innerHTML = `<i class="fa-solid fa-language text-emerald-500"></i> Bahasa Tujuan`;
+
+                indoSourceBadge.classList.add("hidden");
+                indoTargetBadge.classList.remove("hidden");
+                regionalTargetContainer.classList.add("hidden");
+                sourceLangLabel.parentNode.insertBefore(regionalSelectWrapper, indoSourceBadge);
+
+                leftPanelTitle.textContent = "Transkrip Bahasa Daerah";
+                rightPanelTitle.textContent = "Terjemahan Bahasa Indonesia";
+                sourceTextarea.placeholder = "Tekan tombol mikrofon di bawah lalu mulai berbicara bahasa daerah... Atau ketik/edit teks di sini secara manual.";
+            }
+
+            // Tukar isi teks jika sudah ada hasil terjemahan
+            if (currentTranslationResult && currentTranslationResult.translatedText) {
+                const prevSource = sourceTextarea.value;
+                sourceTextarea.value = currentTranslationResult.translatedText;
+                finalTranscriptBuffer = currentTranslationResult.translatedText;
+                triggerImmediateTranslation();
+            }
+        }
+
+        function handleLanguageChange() {
+            const text = document.getElementById("sourceTextarea").value.trim();
+            if (text) {
+                triggerImmediateTranslation();
+            }
+        }
+
+        // ==========================================
+        // WEB SPEECH API (SPEECH-TO-TEXT REAL-TIME)
+        // ==========================================
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            if (!SpeechRecognition) {
+                document.getElementById("micStatusText").textContent = "Browser tidak mendukung Speech API. Gunakan input teks manual.";
+                document.getElementById("micButton").classList.add("opacity-60");
+                return;
+            }
+
+            recognition = new SpeechRecognition();
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            // id-ID menangkap fonetik bahasa daerah Nusantara dengan sangat baik di Web Speech API
+            recognition.lang = "id-ID";
+
+            recognition.onstart = () => {
+                isRecording = true;
+                updateRecordingUI(true);
+                startAudioVisualizer();
+            };
+
+            recognition.onresult = (event) => {
+                let interimText = "";
+                let newFinalText = "";
+
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    const transcript = event.results[i][0].transcript;
+                    if (event.results[i].isFinal) {
+                        newFinalText += transcript + " ";
+                    } else {
+                        interimText += transcript;
+                    }
+                }
+
+                const textarea = document.getElementById("sourceTextarea");
+                if (newFinalText) {
+                    const currentVal = textarea.value;
+                    const separator = currentVal && !currentVal.endsWith(" ") && !currentVal.endsWith("\n") ? " " : "";
+                    textarea.value = currentVal + separator + newFinalText.trim();
+                    finalTranscriptBuffer = textarea.value;
+                }
+
+                document.getElementById("interimTranscript").textContent = interimText;
+
+                // Gabungkan final + interim untuk memicu terjemahan live secara real-time
+                const liveCombinedText = (textarea.value + " " + interimText).trim();
+                if (liveCombinedText) {
+                    scheduleLiveTranslation(liveCombinedText);
+                }
+            };
+
+            recognition.onerror = (event) => {
+                if (event.error === "no-speech") {
+                    return; // Abaikan jeda hening sesaat
+                }
+                if (event.error === "not-allowed") {
+                    showToast("Izin mikrofon ditolak oleh browser.", "error");
+                    stopRecording();
+                } else {
+                    console.warn("Speech recognition warning:", event.error);
+                }
+            };
+
+            recognition.onend = () => {
+                // Jika user belum menekan tombol stop, lanjutkan perekaman otomatis (continuous)
+                if (isRecording) {
+                    try {
+                        recognition.start();
+                    } catch (e) {
+                        stopRecording();
+                    }
+                } else {
+                    updateRecordingUI(false);
+                    stopAudioVisualizer();
+                }
+            };
+        }
+
+        function toggleRecording() {
+            if (!recognition) {
+                showToast("Browser Anda tidak mendukung fitur rekam suara langsung. Silakan ketik manual.", "warning");
+                return;
+            }
+
+            if (isRecording) {
+                stopRecording();
+            } else {
+                startRecording();
+            }
+        }
+
+        function startRecording() {
+            try {
+                finalTranscriptBuffer = document.getElementById("sourceTextarea").value;
+                recognition.start();
+                showToast("Mikrofon aktif. Silakan mulai berbicara...", "info");
+            } catch (err) {
+                console.error(err);
+            }
+        }
+
+        function stopRecording() {
+            isRecording = false;
+            document.getElementById("interimTranscript").textContent = "";
+            if (recognition) {
+                try {
+                    recognition.stop();
+                } catch (e) {}
+            }
+            updateRecordingUI(false);
+            stopAudioVisualizer();
+
+            // Pastikan teks akhir diterjemahkan dan disimpan ke riwayat
+            const finalText = document.getElementById("sourceTextarea").value.trim();
+            if (finalText) {
+                translateWithGemini(finalText, true);
+            }
+        }
+
+        function updateRecordingUI(active) {
+            const micBtn = document.getElementById("micButton");
+            const micIcon = document.getElementById("micIcon");
+            const dot = document.getElementById("recordingIndicatorDot");
+            const statusText = document.getElementById("micStatusText");
+            const visContainer = document.getElementById("visualizerContainer");
+
+            if (active) {
+                micBtn.classList.add("mic-ripple", "from-red-600", "to-rose-500");
+                micBtn.classList.remove("from-nusantara-600", "to-amber-500");
+                micIcon.className = "fa-solid fa-stop text-2xl";
+                dot.className = "w-2.5 h-2.5 rounded-full bg-red-500 animate-ping";
+                statusText.textContent = "Mendengarkan suara Anda secara langsung... (Klik untuk berhenti)";
+                statusText.classList.add("text-red-500", "dark:text-red-400");
+                visContainer.classList.remove("opacity-40");
+                visContainer.classList.add("opacity-100");
+            } else {
+                micBtn.classList.remove("mic-ripple", "from-red-600", "to-rose-500");
+                micBtn.classList.add("from-nusantara-600", "to-amber-500");
+                micIcon.className = "fa-solid fa-microphone text-2xl";
+                dot.className = "w-2.5 h-2.5 rounded-full bg-slate-300 dark:bg-slate-700";
+                statusText.textContent = "Klik mikrofon untuk mulai merekam suara langsung";
+                statusText.classList.remove("text-red-500", "dark:text-red-400");
+                visContainer.classList.add("opacity-40");
+                visContainer.classList.remove("opacity-100");
+            }
+        }
+
+        // ==========================================
+        // AUDIO VISUALIZER (GELOMBANG SUARA REAL-TIME)
+        // ==========================================
+        async function startAudioVisualizer() {
+            const canvas = document.getElementById("audioVisualizer");
+            const ctx = canvas.getContext("2d");
+            canvas.width = canvas.offsetWidth * 2;
+            canvas.height = canvas.offsetHeight * 2;
+
+            try {
+                microphoneStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioContext.createAnalyser();
+                const source = audioContext.createMediaStreamSource(microphoneStream);
+                source.connect(analyser);
+                analyser.fftSize = 64;
+
+                const bufferLength = analyser.frequencyBinCount;
+                const dataArray = new Uint8Array(bufferLength);
+
+                function renderFrame() {
+                    if (!isRecording) return;
+                    visualizerAnimationId = requestAnimationFrame(renderFrame);
+                    analyser.getByteFrequencyData(dataArray);
+
+                    ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    const barCount = 24;
+                    const barWidth = (canvas.width / barCount) * 0.6;
+                    const gap = (canvas.width / barCount) * 0.4;
+                    let x = gap / 2;
+
+                    for (let i = 0; i < barCount; i++) {
+                        const value = dataArray[i] || 10;
+                        const percent = Math.max(0.12, value / 255);
+                        const barHeight = canvas.height * percent;
+                        const y = (canvas.height - barHeight) / 2;
+
+                        const gradient = ctx.createLinearGradient(0, y, 0, y + barHeight);
+                        gradient.addColorStop(0, "#f18944");
+                        gradient.addColorStop(1, "#de4f15");
+
+                        ctx.fillStyle = gradient;
+                        ctx.beginPath();
+                        ctx.roundRect(x, y, barWidth, barHeight, 6);
+                        ctx.fill();
+
+                        x += barWidth + gap;
+                    }
+                }
+                renderFrame();
+            } catch (err) {
+                // Fallback animasi gelombang simulasi jika akses AudioContext dibatasi
+                animateSimulatedVisualizer(canvas, ctx);
+            }
+        }
+
+        function animateSimulatedVisualizer(canvas, ctx) {
+            let phase = 0;
+            function renderSim() {
+                if (!isRecording) return;
+                visualizerAnimationId = requestAnimationFrame(renderSim);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                const barCount = 24;
+                const barWidth = (canvas.width / barCount) * 0.6;
+                const gap = (canvas.width / barCount) * 0.4;
+                let x = gap / 2;
+                phase += 0.15;
+
+                for (let i = 0; i < barCount; i++) {
+                    const wave = Math.abs(Math.sin(phase + i * 0.35));
+                    const barHeight = Math.max(8, canvas.height * wave * 0.85);
+                    const y = (canvas.height - barHeight) / 2;
+                    ctx.fillStyle = "#ed691f";
+                    ctx.beginPath();
+                    ctx.roundRect(x, y, barWidth, barHeight, 6);
+                    ctx.fill();
+                    x += barWidth + gap;
+                }
+            }
+            renderSim();
+        }
+
+        function stopAudioVisualizer() {
+            if (visualizerAnimationId) {
+                cancelAnimationFrame(visualizerAnimationId);
+                visualizerAnimationId = null;
+            }
+            if (microphoneStream) {
+                microphoneStream.getTracks().forEach(track => track.stop());
+                microphoneStream = null;
+            }
+            if (audioContext && audioContext.state !== "closed") {
+                audioContext.close().catch(() => {});
+                audioContext = null;
+            }
+            drawIdleVisualizer();
+        }
+
+        function drawIdleVisualizer() {
+            const canvas = document.getElementById("audioVisualizer");
+            if (!canvas) return;
+            const ctx = canvas.getContext("2d");
+            canvas.width = canvas.offsetWidth * 2 || 400;
+            canvas.height = canvas.offsetHeight * 2 || 80;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const isDark = document.documentElement.classList.contains("dark");
+            ctx.fillStyle = isDark ? "#334155" : "#cbd5e1";
+
+            const barCount = 24;
+            const barWidth = (canvas.width / barCount) * 0.6;
+            const gap = (canvas.width / barCount) * 0.4;
+            let x = gap / 2;
+
+            for (let i = 0; i < barCount; i++) {
+                const barHeight = 8;
+                const y = (canvas.height - barHeight) / 2;
+                ctx.beginPath();
+                ctx.roundRect(x, y, barWidth, barHeight, 4);
+                ctx.fill();
+                x += barWidth + gap;
+            }
+        }
+
+        // ==========================================
+        // INPUT MANUAL & DEBOUNCE LIVE TRANSLATION
+        // ==========================================
+        function handleManualTextInput() {
+            const text = document.getElementById("sourceTextarea").value.trim();
+            if (!text) {
+                resetTranslationOutput();
+                return;
+            }
+            scheduleLiveTranslation(text, true);
+        }
+
+        function scheduleLiveTranslation(text, saveToHistoryAfter = false) {
+            clearTimeout(translationDebounceTimer);
+            // Debounce cepat (650ms) agar terasa real-time saat pengguna berbicara atau mengetik
+            translationDebounceTimer = setTimeout(() => {
+                translateWithGemini(text, saveToHistoryAfter);
+            }, 650);
+        }
+
+        function triggerImmediateTranslation() {
+            clearTimeout(translationDebounceTimer);
+            const text = document.getElementById("sourceTextarea").value.trim();
+            if (!text) {
+                showToast("Masukkan atau ucapkan teks terlebih dahulu.", "warning");
+                return;
+            }
+            translateWithGemini(text, true);
+        }
+
+        function insertSampleText() {
+            const selectedLang = document.getElementById("regionalLangSelect").value;
+            const sample = isReversedDirection
+                ? "Permisi, mau tanya kalau jalan ke stasiun dari sini ke arah mana ya?"
+                : (samplePhrases[selectedLang] || samplePhrases["Deteksi Otomatis"]);
+
+            const textarea = document.getElementById("sourceTextarea");
+            textarea.value = sample;
+            document.getElementById("interimTranscript").textContent = "";
+            translateWithGemini(sample, true);
+        }
+
+        function clearAllText() {
+            document.getElementById("sourceTextarea").value = "";
+            document.getElementById("interimTranscript").textContent = "";
+            lastTranslatedSource = "";
+            resetTranslationOutput();
+        }
+
+        function resetTranslationOutput() {
+            currentTranslationResult = null;
+            document.getElementById("translatedText").innerHTML = `<span class="text-slate-300 dark:text-slate-700 font-normal text-lg sm:text-xl">Hasil terjemahan Bahasa Indonesia akan muncul langsung di sini...</span>`;
+            document.getElementById("aiInsightCard").classList.add("hidden");
+            document.getElementById("ttsButton").disabled = true;
+            document.getElementById("copyButton").disabled = true;
+        }
+
+        // ==========================================
+        // INTEGRASI GEMINI API (TERJEMAHAN + NUANSA)
+        // ==========================================
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            let delay = 1000;
+            for (let attempt = 0; attempt <= maxRetries; attempt++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        throw new Error(`HTTP error! status: ${response.status}`);
+                    }
+                    return await response.json();
+                } catch (error) {
+                    if (attempt === maxRetries) throw error;
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        async function translateWithGemini(sourceText, saveToHistory = false) {
+            if (!sourceText || (sourceText === lastTranslatedSource && !saveToHistory)) return;
+            lastTranslatedSource = sourceText;
+
+            const selectedRegionalLang = document.getElementById("regionalLangSelect").value;
+            const loadingBadge = document.getElementById("aiLoadingBadge");
+            loadingBadge.classList.remove("hidden");
+            loadingBadge.classList.add("flex");
+
+            const directionPrompt = isReversedDirection
+                ? `Terjemahkan teks Bahasa Indonesia berikut ke dalam ${selectedRegionalLang === "Deteksi Otomatis" ? "Bahasa Jawa (Ngoko) yang alami" : selectedRegionalLang}.`
+                : `Terjemahkan teks bahasa daerah berikut ke dalam Bahasa Indonesia yang natural, akurat, dan mudah dipahami. Bahasa sumber yang dipilih pengguna: "${selectedRegionalLang}". Jika bahasa sumber adalah "Deteksi Otomatis" atau pengguna berbicara dalam dialek/bahasa daerah lain, kenali bahasa daerah aslinya secara akurat (perhatikan juga kemungkinan kesalahan ejaan transkripsi suara / speech-to-text bahasa daerah).`;
+
+            const systemInstruction = `Anda adalah ahli linguistik dan penerjemah profesional berbagai bahasa daerah di Nusantara (Jawa Ngoko/Krama, Sunda, Betawi, Minangkabau, Bali, Batak, Bugis, Banjar, Madura, Aceh, Makassar, dll.) ke Bahasa Indonesia dan sebaliknya.
+Tugas Anda:
+1. Berikan terjemahan yang natural dan tepat makna.
+2. Identifikasi bahasa daerah yang digunakan.
+3. Jelaskan tingkat kesopanan/ragam bahasa (misalnya: Ngoko/kasar akrab, Krama Inggil/sangat halus, Loma/akrab, Basa Kasar/Halus, Santai/Sehari-hari).
+4. Berikan panduan pelafalan (cara baca fonetik sederhana) untuk teks bahasa daerahnya.
+5. Berikan catatan nuansa budaya atau konteks singkat jika ada ungkapan khas.`;
+
+            const payload = {
+                contents: [
+                    {
+                        role: "user",
+                        parts: [{ text: `${directionPrompt}\n\nTeks: "${sourceText}"` }]
+                    }
+                ],
+                systemInstruction: {
+                    parts: [{ text: systemInstruction }]
+                },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            translatedText: {
+                                type: "STRING",
+                                description: "Hasil terjemahan yang natural dan akurat."
+                            },
+                            detectedLanguage: {
+                                type: "STRING",
+                                description: "Nama bahasa daerah yang terdeteksi atau digunakan (misal: Bahasa Jawa Ngoko, Bahasa Sunda Loma)."
+                            },
+                            politenessLevel: {
+                                type: "STRING",
+                                description: "Tingkat kesopanan atau ragam bahasa (misal: Santai / Akrab, Halus / Sopan, Krama Inggil)."
+                            },
+                            pronunciation: {
+                                type: "STRING",
+                                description: "Panduan cara membaca / pelafalan fonetik singkat untuk kata-kata daerah."
+                            },
+                            nuanceContext: {
+                                type: "STRING",
+                                description: "Penjelasan singkat nuansa makna atau konteks budaya kata tersebut."
+                            }
+                        },
+                        required: ["translatedText", "detectedLanguage", "politenessLevel", "pronunciation", "nuanceContext"]
+                    }
+                }
+            };
+
+            try {
+                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
+                const result = await fetchWithRetry(apiUrl, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(payload)
+                });
+
+                const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!rawJson) throw new Error("Respons AI kosong");
+
+                const parsed = JSON.parse(rawJson);
+                currentTranslationResult = {
+                    sourceText,
+                    ...parsed,
+                    isReversed: isReversedDirection,
+                    timestamp: new Date().toISOString()
+                };
+
+                renderTranslationResult(currentTranslationResult);
+
+                if (saveToHistory) {
+                    saveHistoryItem(currentTranslationResult);
+                }
+            } catch (error) {
+                console.error("Gagal menerjemahkan:", error);
+                showToast("Terjadi kendala saat menghubungi AI. Coba lagi sebentar.", "error");
+            } finally {
+                loadingBadge.classList.add("hidden");
+                loadingBadge.classList.remove("flex");
+            }
+        }
+
+        function renderTranslationResult(data) {
+            const translatedEl = document.getElementById("translatedText");
+            translatedEl.textContent = data.translatedText;
+
+            document.getElementById("detectedLangText").textContent = data.detectedLanguage;
+            document.getElementById("politenessText").textContent = data.politenessLevel;
+            document.getElementById("pronunciationText").textContent = data.pronunciation;
+            document.getElementById("nuanceText").textContent = data.nuanceContext;
+
+            document.getElementById("aiInsightCard").classList.remove("hidden");
+            document.getElementById("ttsButton").disabled = false;
+            document.getElementById("copyButton").disabled = false;
+        }
+
+        // ==========================================
+        // TEXT-TO-SPEECH (SPEECH SYNTHESIS)
+        // ==========================================
+        function speakTranslation() {
+            if (!currentTranslationResult || !currentTranslationResult.translatedText) return;
+
+            if (!("speechSynthesis" in window)) {
+                showToast("Browser Anda tidak mendukung fitur suara (TTS).", "warning");
+                return;
+            }
+
+            window.speechSynthesis.cancel();
+
+            const utterance = new SpeechSynthesisUtterance(currentTranslationResult.translatedText);
+            utterance.lang = "id-ID";
+            utterance.rate = 0.95;
+            utterance.pitch = 1.0;
+
+            // Cari suara Bahasa Indonesia terbaik jika tersedia di sistem
+            const voices = window.speechSynthesis.getVoices();
+            const idVoice = voices.find(v => v.lang.includes("id-ID") || v.lang.includes("id_ID"));
+            if (idVoice) {
+                utterance.voice = idVoice;
+            }
+
+            const ttsIcon = document.getElementById("ttsIcon");
+            utterance.onstart = () => {
+                ttsIcon.className = "fa-solid fa-volume-high fa-beat";
+            };
+            utterance.onend = () => {
+                ttsIcon.className = "fa-solid fa-volume-high";
+            };
+            utterance.onerror = () => {
+                ttsIcon.className = "fa-solid fa-volume-high";
+            };
+
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // ==========================================
+        // SALIN TEKS KE CLIPBOARD
+        // ==========================================
+        function copyTranslation() {
+            if (!currentTranslationResult || !currentTranslationResult.translatedText) return;
+
+            const textToCopy = currentTranslationResult.translatedText;
+            const tempInput = document.createElement("textarea");
+            tempInput.value = textToCopy;
+            document.body.appendChild(tempInput);
+            tempInput.select();
+            
+            try {
+                document.execCommand("copy");
+                showToast("Hasil terjemahan berhasil disalin!", "success");
+            } catch (err) {
+                showToast("Gagal menyalin teks.", "error");
+            } finally {
+                document.body.removeChild(tempInput);
+            }
+        }
+
+        // ==========================================
+        // MANAJEMEN RIWAYAT (LOCALSTORAGE)
+        // ==========================================
+        function getHistory() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY_HISTORY);
+                return raw ? JSON.parse(raw) : [];
+            } catch (e) {
+                return [];
+            }
+        }
+
+        function saveHistoryItem(item) {
+            let history = getHistory();
+            // Hindari duplikat persis berurutan
+            if (history.length > 0 && history[0].sourceText === item.sourceText && history[0].translatedText === item.translatedText) {
+                return;
+            }
+            history.unshift({
+                id: Date.now().toString(),
+                ...item
+            });
+            // Simpan maksimal 25 riwayat terbaru
+            if (history.length > 25) {
+                history = history.slice(0, 25);
+            }
+            localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+            renderHistory();
+        }
+
+        function deleteHistoryItem(id, event) {
+            if (event) event.stopPropagation();
+            const history = getHistory().filter(item => item.id !== id);
+            localStorage.setItem(STORAGE_KEY_HISTORY, JSON.stringify(history));
+            renderHistory();
+            showToast("Item riwayat dihapus.", "info");
+        }
+
+        function clearAllHistory() {
+            localStorage.removeItem(STORAGE_KEY_HISTORY);
+            renderHistory();
+            showToast("Semua riwayat terjemahan telah dibersihkan.", "info");
+        }
+
+        function loadHistoryItem(id) {
+            const item = getHistory().find(h => h.id === id);
+            if (!item) return;
+
+            document.getElementById("sourceTextarea").value = item.sourceText;
+            document.getElementById("interimTranscript").textContent = "";
+            lastTranslatedSource = item.sourceText;
+            currentTranslationResult = item;
+            renderTranslationResult(item);
+
+            // Tutup drawer jika sedang terbuka
+            const drawer = document.getElementById("historyDrawer");
+            if (!drawer.classList.contains("translate-x-full")) {
+                toggleHistoryDrawer();
+            }
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+
+        function renderHistory() {
+            const history = getHistory();
+            const mainList = document.getElementById("historyList");
+            const drawerList = document.getElementById("drawerHistoryList");
+            const emptyState = document.getElementById("emptyHistoryState");
+            const clearBtn = document.getElementById("clearHistoryBtn");
+            const badge = document.getElementById("historyCountBadge");
+
+            if (history.length === 0) {
+                mainList.innerHTML = "";
+                drawerList.innerHTML = `<p class="text-center text-sm text-slate-400 py-10">Belum ada riwayat tersimpan.</p>`;
+                emptyState.classList.remove("hidden");
+                clearBtn.classList.add("hidden");
+                badge.classList.add("hidden");
+                return;
+            }
+
+            emptyState.classList.add("hidden");
+            clearBtn.classList.remove("hidden");
+            badge.classList.remove("hidden");
+            badge.textContent = history.length;
+
+            const createCardHTML = (item) => `
+                <div onclick="loadHistoryItem('${item.id}')"
+                    class="group p-3.5 rounded-xl bg-slate-50 hover:bg-nusantara-50/60 dark:bg-slate-800/60 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 cursor-pointer transition-all flex flex-col justify-between gap-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-nusantara-100/80 text-nusantara-800 dark:bg-nusantara-900/50 dark:text-nusantara-300 truncate">
+                            ${escapeHTML(item.detectedLanguage || "Bahasa Daerah")}
+                        </span>
+                        <button onclick="deleteHistoryItem('${item.id}', event)" title="Hapus"
+                            class="opacity-60 group-hover:opacity-100 text-slate-400 hover:text-red-500 p-1 rounded transition-opacity">
+                            <i class="fa-solid fa-xmark text-xs"></i>
+                        </button>
+                    </div>
+                    <div>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 line-clamp-1">${escapeHTML(item.sourceText)}</p>
+                        <p class="text-sm font-semibold text-slate-800 dark:text-slate-100 line-clamp-2 mt-0.5">${escapeHTML(item.translatedText)}</p>
+                    </div>
+                </div>
+            `;
+
+            mainList.innerHTML = history.slice(0, 6).map(createCardHTML).join("");
+            drawerList.innerHTML = history.map(createCardHTML).join("");
+        }
+
+        function toggleHistoryDrawer() {
+            const drawer = document.getElementById("historyDrawer");
+            const overlay = document.getElementById("historyDrawerOverlay");
+            const isClosed = drawer.classList.contains("translate-x-full");
+
+            if (isClosed) {
+                overlay.classList.remove("hidden");
+                drawer.classList.remove("translate-x-full");
+            } else {
+                drawer.classList.add("translate-x-full");
+                overlay.classList.add("hidden");
+            }
+        }
+
+        function escapeHTML(str) {
+            if (!str) return "";
+            return str.replace(/[&<>"']/g, match => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;"
+            }[match]));
+        }
+    </script>
+</body>
+</html>
+```
